@@ -1579,17 +1579,33 @@
       const legalMoves = generateLegalMoves(game, humanColor);
       if (legalMoves.length === 0) return;
 
-      const evaluated = legalMoves.map(move => {
-        const { nextBoard } = applyMoveToBoard(game.board, game.castlingRights, move);
-        const evalScore = evaluateBoard(nextBoard, humanColor);
-        const givesCheck = isKingInCheck(nextBoard, oppositeColor(humanColor)) ? 35 : 0;
-        const isCapture = Boolean(game.board[move.to.r][move.to.c]) || Boolean(move.isEnPassant) ? 25 : 0;
-        return { move, score: evalScore + givesCheck + isCapture + Math.random() * 40 };
-      });
+      // ミニマックス法（深さ3）で現在の盤面に対する最適解を探索
+      const searchDepth = 3;
+      const ordered = orderMoves(game.board, legalMoves);
+      let bestScore = -Infinity;
+      let chosenMove = ordered[0];
 
-      evaluated.sort((a, b) => b.score - a.score);
-      const candidates = evaluated.slice(0, Math.min(4, evaluated.length));
-      const chosenMove = (candidates[appState.hintCount % candidates.length] || candidates[0]).move;
+      for (const move of ordered) {
+        const { nextBoard, nextCastling } = applyMoveToBoard(game.board, game.castlingRights, move);
+        const score = minimax(
+          {
+            board: nextBoard,
+            turn: oppositeColor(humanColor),
+            castlingRights: nextCastling,
+            enPassantTarget: move.isDoublePawnPush ? { ...move.enPassantSquare } : null
+          },
+          searchDepth - 1,
+          -Infinity,
+          Infinity,
+          false,
+          humanColor
+        );
+        if (score > bestScore) {
+          bestScore = score;
+          chosenMove = move;
+        }
+      }
+
       const piece = game.board[chosenMove.from.r][chosenMove.from.c];
       const pieceName = piece ? PIECE_NAMES_JA[piece.type] : 'コマ';
 
@@ -1603,15 +1619,17 @@
       const isCheckMove = isKingInCheck(nextBoard, oppositeColor(humanColor));
 
       let extraNote = '';
-      if (isCheckMove && isCaptureMove) {
+      if (bestScore >= 90000) {
+        extraNote = ' この手でチェックメイトを狙えます！';
+      } else if (isCheckMove && isCaptureMove) {
         extraNote = ' 相手のコマを取りつつチェックをかけられます！';
       } else if (isCheckMove) {
         extraNote = ' 相手にチェックをかけられます！';
       } else if (isCaptureMove) {
-        extraNote = ' 相手のコマを取れる手です！';
+        extraNote = ' 相手のコマを取れる有力な手です！';
       }
 
-      const advice = `ヒント：${fromCoord}の${pieceName}を ${toCoord} に動かしてみましょう！${extraNote}`;
+      const advice = `最適解：${fromCoord}の${pieceName}を ${toCoord} に動かすのが最善です！${extraNote}`;
 
       appState.hintCount += 1;
       appState.hintData = {
