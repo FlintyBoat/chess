@@ -312,6 +312,14 @@
             <span id="start-sound-icon" aria-hidden="true">🔇</span>
             <span id="start-sound-label">音なし</span>
           </button>
+          <button
+            id="start-open-rules"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5"
+          >
+            <span aria-hidden="true">📖</span>
+            <span>ルール</span>
+          </button>
         </div>
       </div>
 
@@ -348,7 +356,7 @@
               <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-400/30 shrink-0">1人・AI</span>
             </div>
             <p class="start-muted text-xs mt-2 leading-relaxed">
-              初級から超上級までの4段階と対戦できます。回数無制限のヒントも利用できます。
+              初級から超上級までの4段階と対戦できます。最適解ヒントも回数無制限で使えます。
             </p>
           </button>
         </div>
@@ -459,7 +467,7 @@
             type="button"
             class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            💡 ヒント（回数無制限）
+            💡 ヒント（最適解）
           </button>
           <button id="btn-flip" type="button" class="game-neutral-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">
             ⇅ 盤面反転
@@ -566,6 +574,38 @@
     <div class="w-full max-w-sm mx-auto rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl text-center space-y-4">
       <h3 class="text-base font-bold text-white">昇格するコマを選択</h3>
       <div id="promotion-choices" class="grid grid-cols-4 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ルール・コマの動きモーダル -->
+  <div id="rules-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4">
+    <div id="rules-card" class="w-full max-w-2xl mx-auto rounded-3xl bg-slate-900 border border-slate-700 p-5 sm:p-7 shadow-2xl max-h-[88vh] flex flex-col gap-4">
+      <div class="flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 id="rules-title" class="text-lg sm:text-xl font-bold text-white">📖 チェスのルールとコマの動き</h2>
+          <p id="rules-subtitle" class="text-xs text-slate-400 mt-0.5">基本ルールと各コマの進み方を確認できます。</p>
+        </div>
+        <button id="btn-close-rules" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer shrink-0">
+          閉じる
+        </button>
+      </div>
+
+      <div class="custom-scrollbar overflow-y-auto pr-1 space-y-5 text-sm">
+        <div id="rules-basic-box" class="rounded-2xl bg-slate-800/70 border border-slate-700 p-4 space-y-2">
+          <h3 class="font-bold text-amber-300 text-sm">基本ルール</h3>
+          <ul id="rules-basic-list" class="space-y-1.5 text-xs sm:text-sm leading-relaxed text-slate-200 list-disc list-inside">
+            <li><strong>勝ち負け：</strong>相手の<strong>キング</strong>を逃げられない状態（チェックメイト）にしたら勝ちです。</li>
+            <li><strong>手番：</strong>白が先手、黒が後手で、1手ずつ交互にコマを動かします。</li>
+            <li><strong>コマの取り方：</strong>自分のコマが相手のコマのマスへ移動すると、そのコマを取ることができます。</li>
+            <li><strong>チェック：</strong>キングが次に取られそうな状態のことです。必ず回避する手を指す必要があります。</li>
+            <li><strong>特別なルール：</strong>ポーンが奥の段まで行くと別のコマに<strong>昇格</strong>できます。ほかに<strong>キャスリング</strong>や<strong>アンパッサン</strong>もあります。</li>
+          </ul>
+        </div>
+        <div class="space-y-2.5">
+          <h3 id="rules-pieces-heading" class="font-bold text-sm text-white">各コマの動き方（● 移動先 / 赤い○ 攻撃・取り方向）</h3>
+          <div id="rules-pieces-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -880,11 +920,9 @@
         document.getElementById('start-sound-label').textContent = appState.soundEnabled ? '音あり' : '音なし';
       }
 
-      const gameHeader = document.getElementById('game-header');
-      if (gameHeader) {
-        gameHeader.className = isNight
-          ? 'w-full border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-20'
-          : 'w-full border-b border-stone-200 bg-white/90 backdrop-blur sticky top-0 z-20';
+      const startRulesBtn = document.getElementById('start-open-rules');
+      if (startRulesBtn) {
+        startRulesBtn.className = `px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 ${pillNeutral}`;
       }
 
       const gameTitle = document.getElementById('game-title');
@@ -1507,17 +1545,35 @@
       const legalMoves = generateLegalMoves(game, humanColor);
       if (legalMoves.length === 0) return;
 
-      const evaluated = legalMoves.map(move => {
-        const { nextBoard } = applyMoveToBoard(game.board, game.castlingRights, move);
-        const evalScore = evaluateBoard(nextBoard, humanColor);
-        const givesCheck = isKingInCheck(nextBoard, oppositeColor(humanColor)) ? 35 : 0;
-        const isCapture = Boolean(game.board[move.to.r][move.to.c]) || Boolean(move.isEnPassant) ? 25 : 0;
-        return { move, score: evalScore + givesCheck + isCapture + Math.random() * 40 };
-      });
+      // ミニマックス法（深さ3）で最適解を算出
+      const ordered = orderMoves(game.board, legalMoves);
+      let bestMove = ordered[0];
+      let bestScore = -Infinity;
+      const searchDepth = 3;
 
-      evaluated.sort((a, b) => b.score - a.score);
-      const candidates = evaluated.slice(0, Math.min(4, evaluated.length));
-      const chosenMove = (candidates[appState.hintCount % candidates.length] || candidates[0]).move;
+      for (const move of ordered) {
+        const { nextBoard, nextCastling } = applyMoveToBoard(game.board, game.castlingRights, move);
+        const score = minimax(
+          {
+            board: nextBoard,
+            turn: oppositeColor(humanColor),
+            castlingRights: nextCastling,
+            enPassantTarget: move.isDoublePawnPush ? { ...move.enPassantSquare } : null
+          },
+          searchDepth - 1,
+          -Infinity,
+          Infinity,
+          false,
+          humanColor
+        );
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestMove = move;
+        }
+      }
+
+      const chosenMove = bestMove;
       const piece = game.board[chosenMove.from.r][chosenMove.from.c];
       const pieceName = piece ? PIECE_NAMES_JA[piece.type] : 'コマ';
 
@@ -1531,7 +1587,9 @@
       const isCheckMove = isKingInCheck(nextBoard, oppositeColor(humanColor));
 
       let extraNote = '';
-      if (isCheckMove && isCaptureMove) {
+      if (bestScore >= 90000) {
+        extraNote = ' この手でチェックメイトを狙えます！';
+      } else if (isCheckMove && isCaptureMove) {
         extraNote = ' 相手のコマを取りつつチェックをかけられます！';
       } else if (isCheckMove) {
         extraNote = ' 相手にチェックをかけられます！';
@@ -1539,7 +1597,8 @@
         extraNote = ' 相手のコマを取れる手です！';
       }
 
-      const advice = `ヒント：${fromCoord}の${pieceName}を ${toCoord} に動かしてみましょう！${extraNote}`;
+      const promoText = chosenMove.promotion ? `（${PIECE_NAMES_JA[chosenMove.promotion]}に昇格）` : '';
+      const advice = `最適解：${fromCoord}の${pieceName}を ${toCoord} に動かす手${promoText}が最善です！${extraNote}`;
 
       appState.hintCount += 1;
       appState.hintData = {
@@ -1828,6 +1887,106 @@
       modal.classList.remove('flex');
     }
 
+    function renderRulesModal() {
+      const grid = document.getElementById('rules-pieces-grid');
+      const isNight = appState.theme === 'night';
+      const guides = [
+        {
+          type: 'k', name: 'キング（王）',
+          desc: '上下左右・ななめに1マスずつ動けます。チェックメイトされると負けです。',
+          moves: [[1,1],[1,2],[1,3],[2,1],[2,3],[3,1],[3,2],[3,3]], captures: []
+        },
+        {
+          type: 'q', name: 'クイーン',
+          desc: '縦・横・ななめに何マスでもまっすぐ動ける最強のコマです。',
+          moves: [[0,2],[1,2],[3,2],[4,2],[2,0],[2,1],[2,3],[2,4],[0,0],[1,1],[3,3],[4,4],[0,4],[1,3],[3,1],[4,0]], captures: []
+        },
+        {
+          type: 'r', name: 'ルーク',
+          desc: '縦と横に何マスでもまっすぐ動けます。他のコマは飛び越えられません。',
+          moves: [[0,2],[1,2],[3,2],[4,2],[2,0],[2,1],[2,3],[2,4]], captures: []
+        },
+        {
+          type: 'b', name: 'ビショップ',
+          desc: 'ななめに何マスでも動けます。最初のマスの色の上だけを移動します。',
+          moves: [[0,0],[1,1],[3,3],[4,4],[0,4],[1,3],[3,1],[4,0]], captures: []
+        },
+        {
+          type: 'n', name: 'ナイト',
+          desc: 'L字型（2マス＋横1マス）にジャンプでき、他のコマを飛び越えられます。',
+          moves: [[0,1],[0,3],[1,0],[1,4],[3,0],[3,4],[4,1],[4,3]], captures: []
+        },
+        {
+          type: 'p', name: 'ポーン',
+          desc: '前へ1マス進みます（最初だけ2マス可）。相手のコマはななめ前で取ります。',
+          moves: [[1,2]], captures: [[1,1],[1,3]]
+        }
+      ];
+
+      grid.innerHTML = '';
+      for (const g of guides) {
+        const moveSet = new Set(g.moves.map(([r, c]) => `${r},${c}`));
+        const capSet = new Set(g.captures.map(([r, c]) => `${r},${c}`));
+        let cells = '';
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const isLight = (r + c) % 2 === 0;
+            const isCenter = r === 2 && c === 2;
+            const key = `${r},${c}`;
+            const bg = isLight ? 'bg-[#efe4d2]' : 'bg-[#7d593c]';
+            let inner = '';
+            if (isCenter) {
+              inner = `<span class="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center">${getPieceSvg(WHITE, g.type)}</span>`;
+            } else if (capSet.has(key)) {
+              inner = '<span class="w-3 h-3 rounded-full border-2 border-red-500 block"></span>';
+            } else if (moveSet.has(key)) {
+              inner = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 block"></span>';
+            }
+            cells += `<div class="w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center ${bg}">${inner}</div>`;
+          }
+        }
+        const card = document.createElement('div');
+        card.className = isNight
+          ? 'rounded-2xl bg-slate-800/70 border border-slate-700 p-3 flex items-center gap-3'
+          : 'rounded-2xl bg-stone-50 border border-stone-200 p-3 flex items-center gap-3';
+        card.innerHTML = `
+          <div class="grid grid-cols-5 rounded overflow-hidden shrink-0 border border-slate-600/40">${cells}</div>
+          <div class="min-w-0">
+            <h4 class="font-bold text-sm ${isNight ? 'text-white' : 'text-slate-900'}">${g.name}</h4>
+            <p class="text-xs leading-relaxed mt-0.5 ${isNight ? 'text-slate-300' : 'text-slate-600'}">${g.desc}</p>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+
+      document.getElementById('rules-card').className = isNight
+        ? 'w-full max-w-2xl mx-auto rounded-3xl bg-slate-900 border border-slate-700 p-5 sm:p-7 shadow-2xl max-h-[88vh] flex flex-col gap-4'
+        : 'w-full max-w-2xl mx-auto rounded-3xl bg-white border border-stone-200 p-5 sm:p-7 shadow-2xl max-h-[88vh] flex flex-col gap-4';
+      document.getElementById('rules-title').className = isNight ? 'text-lg sm:text-xl font-bold text-white' : 'text-lg sm:text-xl font-bold text-slate-900';
+      document.getElementById('rules-subtitle').className = isNight ? 'text-xs text-slate-400 mt-0.5' : 'text-xs text-slate-600 mt-0.5';
+      document.getElementById('rules-basic-box').className = isNight
+        ? 'rounded-2xl bg-slate-800/70 border border-slate-700 p-4 space-y-2'
+        : 'rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-2';
+      document.getElementById('rules-basic-list').className = isNight
+        ? 'space-y-1.5 text-xs sm:text-sm leading-relaxed text-slate-200 list-disc list-inside'
+        : 'space-y-1.5 text-xs sm:text-sm leading-relaxed text-slate-700 list-disc list-inside';
+      document.getElementById('rules-pieces-heading').className = isNight ? 'font-bold text-sm text-white' : 'font-bold text-sm text-slate-900';
+    }
+
+    function openRulesModal() {
+      renderRulesModal();
+      const modal = document.getElementById('rules-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      playSoundEffect('click');
+    }
+
+    function closeRulesModal() {
+      const modal = document.getElementById('rules-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
     function undoMove() {
       const game = appState.game;
       if (!game || game.history.length === 0 || appState.aiThinking) return;
@@ -1837,7 +1996,6 @@
       appState.selectedSquare = null;
       appState.legalMovesForSelected = [];
       clearHintState();
-      closePromotionModal();
       closeGameOverModal();
 
       let stepsToUndo = 1;
@@ -2240,6 +2398,11 @@
     function bindEvents() {
       document.getElementById('start-toggle-theme').addEventListener('click', toggleTheme);
       document.getElementById('start-toggle-sound').addEventListener('click', toggleSound);
+      document.getElementById('start-open-rules').addEventListener('click', openRulesModal);
+      document.getElementById('btn-close-rules').addEventListener('click', closeRulesModal);
+      document.getElementById('rules-modal').addEventListener('click', e => {
+        if (e.target.id === 'rules-modal') closeRulesModal();
+      });
       document.getElementById('btn-toggle-theme').addEventListener('click', toggleTheme);
       document.getElementById('btn-toggle-sound').addEventListener('click', toggleSound);
 
